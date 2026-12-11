@@ -37,16 +37,24 @@ def to_jsonable(obj: Any) -> Any:
     return obj
 
 
-def unwrap_items(val: Any) -> list:
-    if not isinstance(val, list) or len(val) == 0:
-        return []
-    if len(val) == 1 and isinstance(val[0], list):
-        return val[0]
-    return val
+def as_list(val: Any) -> list:
+    return val if isinstance(val, list) else []
+
+
+def extract_scalar(val: Any) -> Optional[float]:
+    while isinstance(val, list) and len(val) > 0:
+        val = val[0]
+    if isinstance(val, (int, float)):
+        return round(float(val), 3)
+    return None
 
 
 def normalize_elements(elements: list, width: int, height: int) -> dict:
-    camera = {"hfov": 60.0, "vfov": round(60.0 * (height / max(width, 1)), 2), "predicted": False}
+    camera = {
+        "hfov": 60.0,
+        "vfov": round(60.0 * (height / max(width, 1)), 2),
+        "predicted": False,
+    }
     boxes_3d = []
     points_3d = []
     points_normal = []
@@ -56,7 +64,7 @@ def normalize_elements(elements: list, width: int, height: int) -> dict:
         label = el.get("label") or ""
 
         if el_type == "camera":
-            fovs = unwrap_items(el.get("fovs"))
+            fovs = as_list(el.get("fovs"))
             if fovs:
                 pair = fovs[0] if isinstance(fovs[0], list) else fovs
                 if len(pair) >= 2:
@@ -67,56 +75,45 @@ def normalize_elements(elements: list, width: int, height: int) -> dict:
                     }
 
         elif el_type == "boxes_3d":
-            pts = unwrap_items(el.get("points"))
-            depths = unwrap_items(el.get("depth"))
-            sizes = unwrap_items(el.get("sizes"))
-            rotations = unwrap_items(el.get("rotations"))
-            centers = unwrap_items(el.get("centers"))
+            pts = as_list(el.get("points"))
+            depths = as_list(el.get("depth"))
+            sizes = as_list(el.get("sizes"))
+            rotations = as_list(el.get("rotations"))
+            centers = as_list(el.get("centers"))
             count = max(len(centers), len(sizes), len(pts))
             for i in range(count):
-                pt = pts[i] if i < len(pts) else None
-                d = depths[i] if i < len(depths) else None
-                if isinstance(d, list) and d:
-                    d = d[0]
-                sz = sizes[i] if i < len(sizes) else None
-                rot = rotations[i] if i < len(rotations) else None
-                ctr = centers[i] if i < len(centers) else None
                 boxes_3d.append(
                     {
                         "label": label or "object",
-                        "point_2d": pt,
-                        "depth": round(float(d), 3) if d is not None else None,
-                        "center_3d": ctr,
-                        "size": sz,
-                        "rotation": rot,
+                        "point_2d": pts[i] if i < len(pts) else None,
+                        "depth": extract_scalar(depths[i]) if i < len(depths) else None,
+                        "center_3d": centers[i] if i < len(centers) else None,
+                        "size": sizes[i] if i < len(sizes) else None,
+                        "rotation": rotations[i] if i < len(rotations) else None,
                     }
                 )
 
         elif el_type == "points_3d":
-            pts = unwrap_items(el.get("points"))
-            depths = unwrap_items(el.get("depth"))
+            pts = as_list(el.get("points"))
+            depths = as_list(el.get("depth"))
             for i in range(len(pts)):
-                d = depths[i] if i < len(depths) else None
-                if isinstance(d, list) and d:
-                    d = d[0]
                 points_3d.append(
                     {
                         "label": label or "point",
                         "point_2d": pts[i],
-                        "depth": round(float(d), 3) if d is not None else None,
+                        "depth": extract_scalar(depths[i]) if i < len(depths) else None,
                     }
                 )
 
         elif el_type == "points_normal":
-            pts = unwrap_items(el.get("points"))
-            norms = unwrap_items(el.get("normals"))
+            pts = as_list(el.get("points"))
+            norms = as_list(el.get("normals"))
             for i in range(len(pts)):
-                n = norms[i] if i < len(norms) else None
                 points_normal.append(
                     {
                         "label": label or "surface",
                         "point_2d": pts[i],
-                        "normal": n,
+                        "normal": norms[i] if i < len(norms) else None,
                     }
                 )
 
